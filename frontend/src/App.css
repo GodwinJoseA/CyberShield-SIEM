@@ -1,0 +1,17 @@
+.app {
+  display: flex;
+  height: 100vh;
+  background: #0f172a;
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.content {
+  flex: 1;
+  overflow: auto;
+  background: #111827;
+}
