@@ -1,10 +1,7 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
-import Dashboard from "./pages/Dashboard";
-import Alerts from "./pages/Alerts";
+import SocWorkspace from "./pages/SocWorkspace";
 import AlertDetails from "./pages/AlertDetails";
-import Agents from "./pages/Agents";
-import Settings from "./pages/Settings";
 import Login from "./pages/Login";
 
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -13,30 +10,28 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Login */}
+        {/* Public Login */}
         <Route path="/login" element={<Login />} />
 
-        {/* Dashboard */}
+        {/* Dashboard & Workspace Routes */}
         <Route
           path="/"
           element={
             <ProtectedRoute>
-              <Dashboard />
+              <SocWorkspace />
             </ProtectedRoute>
           }
         />
 
-        {/* Alerts */}
         <Route
           path="/alerts"
           element={
             <ProtectedRoute>
-              <Alerts />
+              <SocWorkspace />
             </ProtectedRoute>
           }
         />
 
-        {/* Alert Investigation */}
         <Route
           path="/alerts/:id"
           element={
@@ -46,22 +41,74 @@ function App() {
           }
         />
 
-        {/* Agents */}
         <Route
-          path="/agents"
+          path="/investigations"
           element={
             <ProtectedRoute>
-              <Agents />
+              <SocWorkspace />
             </ProtectedRoute>
           }
         />
 
-        {/* Settings */}
+        <Route
+          path="/logs"
+          element={
+            <ProtectedRoute>
+              <SocWorkspace />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/mitre"
+          element={
+            <ProtectedRoute>
+              <SocWorkspace />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/intelligence"
+          element={
+            <ProtectedRoute>
+              <SocWorkspace />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/timeline"
+          element={
+            <ProtectedRoute>
+              <SocWorkspace />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/agents"
+          element={
+            <ProtectedRoute>
+              <SocWorkspace />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/reports"
+          element={
+            <ProtectedRoute>
+              <SocWorkspace />
+            </ProtectedRoute>
+          }
+        />
+
         <Route
           path="/settings"
           element={
             <ProtectedRoute>
-              <Settings />
+              <SocWorkspace />
             </ProtectedRoute>
           }
         />
@@ -71,7 +118,7 @@ function App() {
           path="*"
           element={
             <ProtectedRoute>
-              <Dashboard />
+              <SocWorkspace />
             </ProtectedRoute>
           }
         />

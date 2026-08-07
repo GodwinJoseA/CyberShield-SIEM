@@ -1,86 +1,32 @@
 from fastapi import APIRouter, HTTPException
 
-from app.services.agents_service import get_agents_data
+from app.services.agents_service import get_agents_data, get_agents_connection_status
 
-router = APIRouter(
-    prefix="/agents",
-    tags=["Agents"],
-)
+router = APIRouter(prefix="/agents", tags=["Agents"])
 
 
+@router.get("")
 @router.get("/")
-async def get_agents():
-    """
-    Return all registered Wazuh agents.
-    """
-
+def get_agents():
+    """Return all registered Wazuh agents with fallback to OpenSearch active agents."""
     try:
-        agents = get_agents_data()
-
-        return {
-            "success": True,
-            "count": len(agents),
-            "agents": agents,
-        }
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Agents Service Error: {str(e)}",
-        )
+        return get_agents_data()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Agents Service Error: {exc}") from exc
 
 
-@router.get("/active")
-async def get_active_agents():
-    """
-    Return only active agents.
-    """
-
-    try:
-        agents = get_agents_data()
-
-        active_agents = [
-            agent
-            for agent in agents
-            if agent.get("status", "").lower() == "active"
-        ]
-
-        return {
-            "success": True,
-            "count": len(active_agents),
-            "agents": active_agents,
-        }
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Active Agents Error: {str(e)}",
-        )
+@router.get("/status")
+def agents_status():
+    """Return Wazuh REST API connection status."""
+    return get_agents_connection_status()
 
 
 @router.get("/{agent_id}")
-async def get_agent(agent_id: str):
-    """
-    Return a single agent by ID.
-    """
-
-    try:
-        agents = get_agents_data()
-
-        for agent in agents:
-            if str(agent.get("id")) == str(agent_id):
-                return agent
-
-        raise HTTPException(
-            status_code=404,
-            detail="Agent not found",
-        )
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Agent Lookup Error: {str(e)}",
-        )
+def get_agent(agent_id: str):
+    """Return single agent by ID."""
+    data = get_agents_data()
+    agents = data.get("items", [])
+    for agent in agents:
+        if str(agent.get("id")) == str(agent_id):
+            return agent
+    raise HTTPException(status_code=404, detail="Agent not found")

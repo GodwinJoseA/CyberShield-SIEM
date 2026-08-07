@@ -1,27 +1,17 @@
-const API = "http://127.0.0.1:8000";
+import { apiFetch } from "./apiClient";
 
-export async function getInvestigation(alertId) {
-  const response = await fetch(`${API}/investigations/${alertId}`);
-
-  if (!response.ok) {
-    throw new Error("Failed to load investigation");
-  }
-
-  return await response.json();
+export async function getInvestigation(alertId, options = {}) {
+  return await apiFetch(`/api/investigations/${alertId}`, options);
 }
 
-export async function saveInvestigation(alertId, investigation) {
-  const response = await fetch(`${API}/investigations/${alertId}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(investigation),
+export async function saveInvestigation(alertId, data, options = {}) {
+  return await apiFetch(`/api/investigations/${alertId}`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+    ...options,
   });
+}
 
-  if (!response.ok) {
-    throw new Error("Failed to save investigation");
-  }
-
-  return await response.json();
+export async function listInvestigations(options = {}) {
+  return await apiFetch("/api/investigations", options);
 }
