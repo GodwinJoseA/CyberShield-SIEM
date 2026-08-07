@@ -1,0 +1,38 @@
+# Virtual environment & binaries
+backend/venv/
+venv/
+ENV/
+env/
+
+# Node modules & production builds
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Python cache & compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local configuration & state
+backend/.env
+.env
+.cybershield/
+logs/
+*.log
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local secrets
+backend.env
+
+# Final report files
+reports/*.pdf
+
+reports/*.docx
+reports/*.md

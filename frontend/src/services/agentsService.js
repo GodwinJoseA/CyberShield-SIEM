@@ -1,60 +1,29 @@
-const API_BASE = "http://127.0.0.1:8000";
+import { apiFetch } from "./apiClient";
 
-export async function getAgents() {
-  try {
-    const response = await fetch(`${API_BASE}/agents`);
+export async function getAgents(options = {}) {
+  const data = await apiFetch("/api/agents", options);
 
-    if (!response.ok) {
-      throw new Error("Unable to fetch agents");
-    }
-
-    const data = await response.json();
-
-    if (Array.isArray(data)) {
-      return data;
-    }
-
-    if (Array.isArray(data.agents)) {
-      return data.agents;
-    }
-
-    return [];
-  } catch (error) {
-    console.error("Agents Service Error:", error);
-
-    return [
-      {
-        id: 1,
-        name: "Windows-11",
-        os: "Windows 11 Pro",
-        ip: "192.168.1.10",
-        version: "4.12.0",
-        status: "Active",
-      },
-      {
-        id: 2,
-        name: "Ubuntu-Server",
-        os: "Ubuntu Server 24.04",
-        ip: "192.168.1.20",
-        version: "4.12.0",
-        status: "Active",
-      },
-      {
-        id: 3,
-        name: "Kali-Linux",
-        os: "Kali Linux",
-        ip: "192.168.1.30",
-        version: "4.12.0",
-        status: "Disconnected",
-      },
-      {
-        id: 4,
-        name: "Windows-Server",
-        os: "Windows Server 2022",
-        ip: "192.168.1.40",
-        version: "4.12.0",
-        status: "Active",
-      },
-    ];
+  if (Array.isArray(data)) {
+    return {
+      items: data,
+      agents: data,
+      total: data.length,
+      active: data.filter((a) => a.status?.toLowerCase() === "active").length,
+      disconnected: data.filter((a) => a.status?.toLowerCase() !== "active").length,
+      connection: { connected: true, message: "Connected" },
+    };
   }
+
+  return {
+    items: data.items || data.agents || [],
+    agents: data.items || data.agents || [],
+    total: data.total || 0,
+    active: data.active || 0,
+    disconnected: data.disconnected || 0,
+    connection: data.connection || { connected: false, message: "No data" },
+  };
+}
+
+export async function getAgentHealthStatus(options = {}) {
+  return await apiFetch("/api/soc/agents/health", options);
 }

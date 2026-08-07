@@ -1,362 +1,301 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import Sidebar from "../components/Sidebar";
-import Header from "../components/Header";
-import { getAlertById } from "../services/alertsService";
-import { getThreatIntel } from "../services/virustotalService";
-import { exportAlertPDF } from "../utils/exportPDF";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { FiArrowLeft, FiCopy, FiDownload, FiFileText, FiRefreshCw, FiSave, FiShield } from "react-icons/fi";
+
+import SocLayout from "../components/SocLayout";
+import { getAlertById, getRelatedAlerts } from "../services/alertsService";
 import { getInvestigation, saveInvestigation } from "../services/investigationService";
+import { getIntel } from "../services/socService";
+import { exportAlertPDF } from "../utils/exportPDF";
 
-function getSeverity(level) {
-  const value = Number(level);
-
-  if (value >= 12)
-    return { label: "Critical", color: "#ef4444" };
-
-  if (value >= 8)
-    return { label: "High", color: "#f97316" };
-
-  if (value >= 4)
-    return { label: "Medium", color: "#facc15" };
-
-  return { label: "Low", color: "#22c55e" };
+function levelBadge(lvl) {
+  const n = Number(lvl || 0);
+  if (n >= 12) return <span className="badge critical">Critical (L{n})</span>;
+  if (n >= 9) return <span className="badge high">High (L{n})</span>;
+  if (n >= 5) return <span className="badge medium">Medium (L{n})</span>;
+  return <span className="badge low">Low (L{n})</span>;
 }
 
 export default function AlertDetails() {
   const { id } = useParams();
+  const navigate = useNavigate();
 
-  const [alert, setAlert] = useState(null);
-  const [status, setStatus] = useState("Open");
+  const [alertData, setAlertData] = useState(null);
+  const [related, setRelated] = useState([]);
+  const [caseStatus, setCaseStatus] = useState("Open");
+  const [owner, setOwner] = useState("Unassigned");
+  const [priority, setPriority] = useState("Medium");
   const [notes, setNotes] = useState("");
 
-  const [intel, setIntel] = useState(null);
-  const [loadingIntel, setLoadingIntel] = useState(false);
+  const [vtIntel, setVtIntel] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [saveStatus, setSaveStatus] = useState("");
 
   useEffect(() => {
-    loadAlert();
-  }, []);
+    let isMounted = true;
+    const controller = new AbortController();
 
-  async function loadAlert() {
-    try {
-      const data = await getAlertById(id);
+    async function loadWorkspace() {
+      setLoading(true);
+      setError("");
+      setSaveStatus("");
 
-      setAlert(data);
-      setStatus(data.status || "Open");
-      setNotes(data.notes || "");
       try {
-        const investigation = await getInvestigation(id);
-        setStatus(investigation.status || "Open");
-        setNotes(investigation.notes || "");
-      } catch (e) {}
+        const data = await getAlertById(id, { signal: controller.signal });
+        if (!isMounted) return;
 
-      setIntel(null);
-      setLoadingIntel(false);
+        setAlertData(data);
+        setCaseStatus(data.status || "Open");
+        setOwner(data.owner || "Unassigned");
+        setPriority(data.priority || "Medium");
+        setNotes(data.notes || "");
 
-      if (
-        data.source_ip &&
-        data.source_ip.trim() !== "" &&
-        data.source_ip !== "-"
-      ) {
+        // Fetch related alerts
         try {
-          setLoadingIntel(true);
-          const vt = await getThreatIntel(data.source_ip);
-          setIntel(vt);
-        } catch (e) {
-          console.error("VirusTotal Error:", e);
-        } finally {
-          setLoadingIntel(false);
+          const rel = await getRelatedAlerts(id, { signal: controller.signal });
+          if (isMounted) setRelated(rel || []);
+        } catch (_) {}
+
+        // Fetch VT if source IP is public
+        const ip = data.source_ip;
+        if (ip && ip !== "-" && ip !== "127.0.0.1" && !ip.startsWith("192.168.") && !ip.startsWith("10.")) {
+          try {
+            const intel = await getIntel({ signal: controller.signal });
+            if (isMounted) setVtIntel(intel);
+          } catch (_) {}
         }
+      } catch (err) {
+        if (isMounted) {
+          if (err.status === 404) {
+            setError("Alert not found.");
+          } else {
+            setError(err.message || "Failed to load alert details.");
+          }
+        }
+      } finally {
+        if (isMounted) setLoading(false);
       }
-    } catch (err) {
-      console.error(err);
     }
-  }
 
-  if (!alert) {
-    return (
-      <div className="loading-screen">
-        Loading Investigation...
-      </div>
-    );
-  }
+    loadWorkspace();
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, [id]);
 
-  const severity = getSeverity(alert.severity);
+  const handleSave = async () => {
+    if (!alertData) return;
+    setSaveStatus("Saving...");
+    try {
+      await saveInvestigation(alertData.id, {
+        status: caseStatus,
+        owner,
+        priority,
+        notes,
+      });
+      setSaveStatus("Investigation saved successfully!");
+      setTimeout(() => setSaveStatus(""), 4000);
+    } catch (err) {
+      setSaveStatus(`Failed to save: ${err.message}`);
+    }
+  };
+
+  const handleDownloadJSON = () => {
+    if (!alertData) return;
+    const blob = new Blob([JSON.stringify(alertData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `alert_${alertData.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyJSON = () => {
+    if (!alertData) return;
+    navigator.clipboard.writeText(JSON.stringify(alertData.raw_event || alertData, null, 2));
+    setSaveStatus("JSON copied to clipboard!");
+    setTimeout(() => setSaveStatus(""), 3000);
+  };
 
   return (
-    <div className="app-container">
-      <Sidebar />
-
-      <div className="main-content">
-        <Header />
-
-        <div className="dashboard-container">
-
-          <h1>🔍 Alert Investigation</h1>
-
-          <div
-            className="card"
-            style={{
-              marginTop: 25,
-              padding: 25,
-            }}
-          >
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: 30,
-              }}
-            >
-              <div>
-                <h2>Alert Information</h2>
-
-                <p><strong>ID:</strong> {alert.id}</p>
-
-                <p><strong>Agent:</strong> {alert.agent}</p>
-
-                <p><strong>Rule:</strong> {alert.rule}</p>
-
-                <p><strong>Rule ID:</strong> {alert.rule_id || "-"}</p>
-
-                <p>
-                  <strong>Timestamp:</strong>{" "}
-                  {alert.timestamp?.replace("T", " ")}
-                </p>
-              </div>
-
-              <div>
-                <h2>Severity</h2>
-
-                <span
-                  style={{
-                    background: severity.color + "20",
-                    color: severity.color,
-                    padding: "8px 18px",
-                    borderRadius: 25,
-                    fontWeight: "bold",
-                    display: "inline-block",
-                    marginBottom: 20,
-                  }}
-                >
-                  {severity.label}
-                </span>
-
-                <p><strong>Source IP:</strong> {alert.source_ip || "-"}</p>
-
-                <p><strong>Destination IP:</strong> {alert.destination_ip || "-"}</p>
-
-                <p><strong>User:</strong> {alert.username || "-"}</p>
-              </div>
-            </div>
+    <SocLayout>
+      <div className="workspace">
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">SECURITY OPERATIONS CENTER</p>
+            <h1>Investigation Workspace</h1>
+            <p>Deep-dive alert analysis and incident response documentation.</p>
           </div>
-
-          <div
-            className="card"
-            style={{
-              marginTop: 25,
-              padding: 25,
-            }}
-          >
-            <h2>MITRE ATT&CK</h2>
-
-            <p>
-              <strong>Technique:</strong>{" "}
-              {alert.mitre?.technique?.join(", ") || "-"}
-            </p>
-
-            <p>
-              <strong>Technique ID:</strong>{" "}
-              {alert.mitre?.id?.join(", ") || "-"}
-            </p>
-
-            <p>
-              <strong>Tactic:</strong>{" "}
-              {alert.mitre?.tactic?.join(", ") || "-"}
-            </p>
+          <div className="button-group">
+            <button className="button secondary" onClick={() => navigate("/alerts")}>
+              <FiArrowLeft /> Back to Incidents
+            </button>
+            <button className="button secondary" onClick={() => window.location.reload()}>
+              <FiRefreshCw /> Retry
+            </button>
           </div>
-
-          <div
-            className="card"
-            style={{
-              marginTop: 25,
-              padding: 25,
-            }}
-          >
-            <h2>🛡 Threat Intelligence (VirusTotal)</h2>
-
-            {!alert.source_ip ? (
-              <p>This alert has no Source IP. VirusTotal lookup is not available.</p>
-            ) : loadingIntel ? (
-              <p>Loading threat intelligence...</p>
-            ) : intel ? (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  gap: 25,
-                  marginTop: 20,
-                }}
-              >
-                <div>
-                  <p><strong>IP Address:</strong> {intel.ip}</p>
-                  <p><strong>Country:</strong> {intel.country || "-"}</p>
-                  <p><strong>ASN:</strong> {intel.asn}</p>
-                  <p><strong>Network:</strong> {intel.network}</p>
-                  <p><strong>Reputation:</strong> {intel.reputation}</p>
-                </div>
-
-                <div>
-                  <p style={{ color: "#22c55e", fontWeight: "bold" }}>
-                    ✔ Harmless : {intel.harmless}
-                  </p>
-
-                  <p style={{ color: "#facc15", fontWeight: "bold" }}>
-                    ⚠ Suspicious : {intel.suspicious}
-                  </p>
-
-                  <p style={{ color: "#ef4444", fontWeight: "bold" }}>
-                    ❌ Malicious : {intel.malicious}
-                  </p>
-
-                  <p style={{ color: "#3b82f6", fontWeight: "bold" }}>
-                    ❔ Undetected : {intel.undetected}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <p>No threat intelligence available.</p>
-            )}
-          </div>
-
-          <div
-            className="card"
-            style={{
-              marginTop: 25,
-              padding: 25,
-            }}
-          >
-            <h2>Investigation</h2>
-
-            <label>Status</label>
-
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              style={{
-                width: "100%",
-                marginTop: 10,
-                marginBottom: 20,
-                padding: 12,
-                borderRadius: 10,
-              }}
-            >
-              <option>Open</option>
-              <option>In Progress</option>
-              <option>Resolved</option>
-              <option>False Positive</option>
-            </select>
-
-            <label>Analyst Notes</label>
-
-            <textarea
-              rows={6}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Write your investigation notes..."
-              style={{
-                width: "100%",
-                marginTop: 10,
-                padding: 15,
-                borderRadius: 10,
-              }}
-            />
-
-            <div
-              style={{
-                display: "flex",
-                gap: 15,
-                marginTop: 20,
-              }}
-            >
-              <button
-                onClick={async()=>{try{await saveInvestigation(alert.id,{status,notes,updated_at:new Date().toISOString()});alert("Investigation saved successfully!");}catch(e){alert("Failed to save investigation.");}}}
-                style={{
-                  padding: "12px 24px",
-                  background: "#2563eb",
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: 8,
-                  cursor: "pointer",
-                }}
-              >
-                Save Investigation
-              </button>
-
-              <button
-                onClick={() => exportAlertPDF(alert, notes, status)}
-                style={{
-                  padding: "12px 24px",
-                  background: "#16a34a",
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: 8,
-                  cursor: "pointer",
-                }}
-              >
-                Export PDF
-              </button>
-            </div>
-          </div>
-
-          <div
-            className="card"
-            style={{
-              marginTop: 25,
-              padding: 25,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <h2>Raw JSON</h2>
-
-              <button
-                onClick={() =>
-                  navigator.clipboard.writeText(
-                    JSON.stringify(alert.raw_log, null, 2)
-                  )
-                }
-                style={{
-                  padding: "10px 20px",
-                  background: "#2563eb",
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: 8,
-                  cursor: "pointer",
-                }}
-              >
-                Copy JSON
-              </button>
-            </div>
-
-            <pre
-              style={{
-                marginTop: 20,
-                overflow: "auto",
-                maxHeight: 500,
-                color: "#22c55e",
-              }}
-            >
-              {JSON.stringify(alert.raw_log, null, 2)}
-            </pre>
-          </div>
-
         </div>
+
+        {loading && <div className="loading">Loading investigation workspace…</div>}
+
+        {error && (
+          <div className="panel error-panel">
+            <h2>Unable to load investigation</h2>
+            <p>{error}</p>
+            <button className="button" onClick={() => navigate("/alerts")}>
+              Return to Incident Queue
+            </button>
+          </div>
+        )}
+
+        {!loading && !error && alertData && (
+          <>
+            <section className="panel">
+              <div className="panel-title">
+                <div>
+                  <h2>Alert Summary</h2>
+                  <small className="mono">ID: {alertData.id}</small>
+                </div>
+                {levelBadge(alertData.severity)}
+              </div>
+
+              <div className="metrics-grid">
+                <article className="metric blue">
+                  <span>Endpoint Agent</span>
+                  <strong>{alertData.agent_name || "Unknown"}</strong>
+                  <small>{alertData.agent_ip || "No IP"}</small>
+                </article>
+                <article className="metric red">
+                  <span>Event ID / Channel</span>
+                  <strong>{alertData.event_id || "—"}</strong>
+                  <small>{alertData.event_channel || "—"}</small>
+                </article>
+                <article className="metric green">
+                  <span>User / Account</span>
+                  <strong>{alertData.username || "—"}</strong>
+                  <small>Target Account</small>
+                </article>
+                <article className="metric purple">
+                  <span>Network IPs</span>
+                  <strong>{alertData.source_ip || "Internal"}</strong>
+                  <small>Dst: {alertData.destination_ip || "—"}</small>
+                </article>
+              </div>
+
+              <div className="detail-box">
+                <h3>Rule Description</h3>
+                <p>{alertData.description}</p>
+                <small className="quiet">Timestamp: {alertData.timestamp?.replace("T", " ")}</small>
+              </div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-title">
+                <h2>MITRE ATT&CK Mapping</h2>
+              </div>
+              <div className="mitre-detail">
+                <p><strong>Tactics:</strong> {Array.isArray(alertData.mitre?.tactic) ? alertData.mitre.tactic.join(", ") : (alertData.mitre?.tactic || "—")}</p>
+                <p><strong>Technique:</strong> {Array.isArray(alertData.mitre?.technique) ? alertData.mitre.technique.join(", ") : (alertData.mitre?.technique || "—")}</p>
+                <p><strong>Technique ID:</strong> {Array.isArray(alertData.mitre?.id) ? alertData.mitre.id.join(", ") : (alertData.mitre?.id || "—")}</p>
+              </div>
+            </section>
+
+            {vtIntel && (
+              <section className="panel">
+                <div className="panel-title">
+                  <h2>Threat Intelligence Enrichment</h2>
+                </div>
+                <div className="intel-detail">
+                  <p>Source IP {alertData.source_ip} evaluated against VirusTotal feeds.</p>
+                </div>
+              </section>
+            )}
+
+            {related.length > 0 && (
+              <section className="panel">
+                <div className="panel-title">
+                  <h2>Related Events ({related.length})</h2>
+                </div>
+                <div className="data-list">
+                  {related.map((rel) => (
+                    <Link to={`/alerts/${rel.id}`} key={rel.id} className="alert-row">
+                      <div className="alert-copy">
+                        <b>{rel.description}</b>
+                        <small>{rel.timestamp}</small>
+                      </div>
+                      <span className="badge low">L{rel.severity}</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section className="panel">
+              <div className="panel-title">
+                <h2>Case Documentation & Response</h2>
+                {saveStatus && <span className="save-toast">{saveStatus}</span>}
+              </div>
+
+              <div className="form-grid">
+                <div className="form-group">
+                  <label htmlFor="caseStatus">Case Status</label>
+                  <select id="caseStatus" value={caseStatus} onChange={(e) => setCaseStatus(e.target.value)}>
+                    <option value="Open">Open</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Resolved">Resolved</option>
+                    <option value="False Positive">False Positive</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="caseOwner">Assigned Owner</label>
+                  <input id="caseOwner" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="e.g. Analyst Godwin" />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="casePriority">Priority</label>
+                  <select id="casePriority" value={priority} onChange={(e) => setPriority(e.target.value)}>
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="caseNotes">Analyst Investigation Notes</label>
+                <textarea id="caseNotes" rows={5} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Document root cause, indicators, and mitigation steps..." />
+              </div>
+
+              <div className="button-group">
+                <button className="button" onClick={handleSave}>
+                  <FiSave /> Save Case Notes
+                </button>
+                <button className="button secondary" onClick={() => exportAlertPDF(alertData, notes, caseStatus)}>
+                  <FiFileText /> Export PDF Report
+                </button>
+                <button className="button secondary" onClick={handleDownloadJSON}>
+                  <FiDownload /> Download JSON
+                </button>
+                <button className="button secondary" onClick={handleCopyJSON}>
+                  <FiCopy /> Copy JSON
+                </button>
+              </div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-title">
+                <h2>Raw Event Payload</h2>
+              </div>
+              <pre className="json-box">{JSON.stringify(alertData.raw_event || alertData, null, 2)}</pre>
+            </section>
+          </>
+        )}
       </div>
-    </div>
+    </SocLayout>
   );
 }
