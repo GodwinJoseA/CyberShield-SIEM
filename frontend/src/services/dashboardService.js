@@ -1,14 +1,8 @@
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
+import { apiFetch } from "./apiClient";
 
 export async function getDashboardData() {
   try {
-    const response = await fetch(`${API_BASE}/dashboard`);
-
-    if (!response.ok) {
-      throw new Error("Failed to load dashboard data");
-    }
-
-    return await response.json();
+    return await apiFetch("/api/dashboard");
   } catch (error) {
     console.error("Dashboard Service Error:", error);
 

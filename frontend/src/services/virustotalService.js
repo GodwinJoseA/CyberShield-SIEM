@@ -1,8 +1,5 @@
-import axios from "axios";
-
-const API = import.meta.env.VITE_API_URL || "/api";
+import { apiFetch } from "./apiClient";
 
 export const getThreatIntel = async (ip) => {
-  const response = await axios.get(`${API}/virustotal/${ip}`);
-  return response.data;
+  return await apiFetch(`/api/virustotal/${encodeURIComponent(ip)}`);
 };

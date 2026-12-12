@@ -1,3 +1,5 @@
+import secrets
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -14,7 +16,10 @@ class LoginRequest(BaseModel):
 
 @router.post("/login")
 def login(data: LoginRequest):
-    if data.username == CYBERSHIELD_ADMIN_USERNAME and data.password == CYBERSHIELD_ADMIN_PASSWORD:
+    # compare_digest takes the same time whether the guess is close or not (prevents timing attacks)
+    user_ok = secrets.compare_digest(data.username.encode(), CYBERSHIELD_ADMIN_USERNAME.encode())
+    pass_ok = secrets.compare_digest(data.password.encode(), CYBERSHIELD_ADMIN_PASSWORD.encode())
+    if user_ok and pass_ok:
         token = create_access_token({"sub": data.username})
         return {
             "access_token": token,

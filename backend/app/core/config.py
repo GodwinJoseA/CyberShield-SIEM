@@ -35,12 +35,27 @@ WAZUH_ARCHIVE_INDEX = os.getenv("WAZUH_ARCHIVE_INDEX", "wazuh-archives-4.x-*")
 VERIFY_SSL = os.getenv("VERIFY_SSL", "False").lower() == "true"
 VIRUSTOTAL_API_KEY = os.getenv("VIRUSTOTAL_API_KEY", "")
 
-CYBERSHIELD_JWT_SECRET = os.getenv("CYBERSHIELD_JWT_SECRET", "cybershield-production-jwt-secret-key-2026")
-CYBERSHIELD_ADMIN_USERNAME = os.getenv("CYBERSHIELD_ADMIN_USERNAME", "admin")
-CYBERSHIELD_ADMIN_PASSWORD = os.getenv("CYBERSHIELD_ADMIN_PASSWORD", "admin123")
+# CyberShield authentication
+# There are NO default credentials. The admin password must be set in backend/.env.
+CYBERSHIELD_ADMIN_USERNAME = os.getenv("CYBERSHIELD_ADMIN_USERNAME") or "admin"
+CYBERSHIELD_ADMIN_PASSWORD = os.getenv("CYBERSHIELD_ADMIN_PASSWORD") or ""
 
-if not os.getenv("CYBERSHIELD_JWT_SECRET"):
-    logger.warning("CYBERSHIELD_JWT_SECRET is not set in environment. Using default fallback secret.")
+if len(CYBERSHIELD_ADMIN_PASSWORD) < 8:
+    raise RuntimeError(
+        "CYBERSHIELD_ADMIN_PASSWORD is missing or shorter than 8 characters. "
+        "Add a strong password to backend/.env, for example:\n"
+        "  CYBERSHIELD_ADMIN_PASSWORD=YourStrongPassword123!"
+    )
 
-if not os.getenv("CYBERSHIELD_ADMIN_PASSWORD"):
-    logger.warning("CYBERSHIELD_ADMIN_PASSWORD is not set in environment. Using default admin credentials.")
+# Secret used to sign login tokens (JWT).
+# If it isn't set, a random secret is generated each time the server starts,
+# so nobody can forge a token, but everyone has to log in again after a restart.
+CYBERSHIELD_JWT_SECRET = os.getenv("CYBERSHIELD_JWT_SECRET") or ""
+if len(CYBERSHIELD_JWT_SECRET) < 32:
+    import secrets
+
+    CYBERSHIELD_JWT_SECRET = secrets.token_urlsafe(48)
+    logger.warning(
+        "CYBERSHIELD_JWT_SECRET is not set (or too short) in backend/.env. "
+        "Using a random secret for this run; users must log in again after a restart."
+    )

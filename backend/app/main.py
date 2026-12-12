@@ -4,11 +4,12 @@ API routes are registered under `/api` before the static frontend fallback.
 The SPA catch-all explicitly excludes `/api`, `/docs`, `/openapi.json`, and `/redoc`.
 """
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.core.security import get_current_user
 from app.routers import (
     alerts,
     agents,
@@ -35,11 +36,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# API Routers mounted under `/api`
+# Login route is public; every other API route requires a valid login token.
+app.include_router(auth.router, prefix="/api")
+
 for router in (
     alerts.router,
     agents.router,
-    auth.router,
     dashboard.router,
     investigations.router,
     logs.router,
@@ -47,7 +49,7 @@ for router in (
     system.router,
     virustotal.router,
 ):
-    app.include_router(router, prefix="/api")
+    app.include_router(router, prefix="/api", dependencies=[Depends(get_current_user)])
 
 
 @app.get("/health", tags=["Health"])
@@ -79,8 +81,9 @@ if FRONTEND_DIST.is_dir():
         if full_path.startswith(("api", "docs", "redoc", "openapi.json", "reports")):
             return JSONResponse(status_code=404, content={"detail": "API route not found"})
 
-        requested_file = FRONTEND_DIST / full_path
-        if full_path and requested_file.is_file():
+        requested_file = (FRONTEND_DIST / full_path).resolve()
+        # Only serve files that are really inside frontend/dist (blocks ../ path tricks)
+        if full_path and requested_file.is_relative_to(FRONTEND_DIST.resolve()) and requested_file.is_file():
             return FileResponse(requested_file)
 
         index_file = FRONTEND_DIST / "index.html"
